@@ -895,11 +895,19 @@
     <div id="modal-fail-detail" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
+                <div class="min-w-0 pr-2">
                     <span id="det-fail-kod" class="text-xs font-bold text-amber-600"></span>
                     <h3 id="det-fail-nama" class="text-base font-bold text-slate-900"></h3>
                 </div>
-                <button onclick="closeModal('modal-fail-detail')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button id="det-fail-admin-edit-btn" onclick="openEditFailFromDetail()" class="admin-only hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold transition-colors">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Sunting Fail
+                    </button>
+                    <button id="det-fail-admin-del-btn" onclick="deleteFailFromDetail()" class="admin-only hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 text-xs font-bold transition-colors">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Padam
+                    </button>
+                    <button onclick="closeModal('modal-fail-detail')" class="text-slate-400 hover:text-slate-600 p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
             </div>
             <div class="flex items-center justify-between p-3 rounded-xl bg-emerald-50 border border-emerald-200">
                 <span class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
@@ -912,6 +920,19 @@
             <div id="det-fail-docs" class="space-y-2 max-h-60 overflow-y-auto">
                 <!-- Sub-documents rendered via JS -->
             </div>
+            <!-- Borang Sunting Sub-Dokumen (Mod Pentadbir) -->
+            <form id="form-edit-subdoc" onsubmit="handleSaveEditSubDoc(event)" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-amber-900">Sunting Butiran Dokumen</span>
+                    <button type="button" onclick="cancelEditSubDoc()" class="text-xs font-semibold text-slate-500 hover:text-slate-700">Batal</button>
+                </div>
+                <input type="hidden" id="edit-subdoc-idx">
+                <input type="text" id="edit-subdoc-nama" required placeholder="Nama dokumen..." class="w-full rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold">
+                <div class="flex gap-2">
+                    <input type="url" id="edit-subdoc-url" required placeholder="Pautan Google Drive..." class="flex-1 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-700">
+                    <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-[#0b2239] text-white text-xs font-bold shrink-0">Simpan</button>
+                </div>
+            </form>
             <form onsubmit="handleAddSubDoc(event)" class="pt-3 border-t border-slate-100 space-y-2">
                 <input type="hidden" id="det-fail-id">
                 <div class="flex gap-2">
@@ -2014,26 +2035,112 @@
             const driveLinkEl = document.getElementById('det-fail-drive-link');
             if (driveLinkEl) driveLinkEl.href = fail.driveUrl || GOOGLE_DRIVE_ROOT;
 
+            cancelEditSubDoc();
+            updateRoleUI();
+
             const docsContainer = document.getElementById('det-fail-docs');
-            docsContainer.innerHTML = fail.subDokumen.map((doc, idx) => `
-                <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <div class="flex items-center gap-2.5 min-w-0 pr-2">
+            docsContainer.innerHTML = fail.subDokumen.length ? fail.subDokumen.map((doc, idx) => `
+                <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0 pr-1">
                         <i data-lucide="file-text" class="w-4 h-4 text-sky-600 shrink-0"></i>
-                        <span class="text-xs font-semibold text-slate-800 truncate">${doc.nama}</span>
+                        <span class="text-xs font-semibold text-slate-800 truncate" title="${doc.nama}">${doc.nama}</span>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0">
+                    <div class="flex items-center gap-1.5 shrink-0">
                         <a href="${doc.url || fail.driveUrl || GOOGLE_DRIVE_ROOT}" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold">
                             Drive ↗
                         </a>
                         <button onclick="toggleSubDocStatus('${fail.id}', ${idx})" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${doc.status === 'Lengkap' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
                             ${doc.status}
                         </button>
+                        ${isAdminMode ? `
+                            <button onclick="startEditSubDoc('${fail.id}', ${idx})" title="Sunting Dokumen" class="p-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-700 transition-colors">
+                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <button onclick="deleteSubDoc('${fail.id}', ${idx})" title="Padam Dokumen" class="p-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 transition-colors">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        ` : ''}
                     </div>
                 </div>
-            `).join('');
+            `).join('') : `<p class="text-xs text-slate-500 text-center py-4">Tiada senarai sub-dokumen di dalam fail ini.</p>`;
 
             openModal('modal-fail-detail');
             lucide.createIcons();
+        }
+
+        function openEditFailFromDetail() {
+            if (!isAdminMode) return;
+            const failId = document.getElementById('det-fail-id').value;
+            closeModal('modal-fail-detail');
+            openEditFailModal(failId);
+        }
+
+        function deleteFailFromDetail() {
+            if (!isAdminMode) return;
+            const failId = document.getElementById('det-fail-id').value;
+            appState.files = appState.files.filter(f => f.id !== failId);
+            saveData();
+            closeModal('modal-fail-detail');
+            renderDirectoryTabs();
+            if (activeModule === 'fail') renderFailModule();
+            if (activeModule === 'pemantauan') renderPemantauanModule();
+            if (activeModule === 'dashboard') renderDashboard();
+            showToast('Fail & rekod perjawatan telah dipadam.');
+        }
+
+        function startEditSubDoc(failId, docIdx) {
+            if (!isAdminMode) return;
+            const fail = appState.files.find(f => f.id === failId);
+            if (!fail || !fail.subDokumen[docIdx]) return;
+            const doc = fail.subDokumen[docIdx];
+            document.getElementById('edit-subdoc-idx').value = docIdx;
+            document.getElementById('edit-subdoc-nama').value = doc.nama;
+            document.getElementById('edit-subdoc-url').value = doc.url || fail.driveUrl || GOOGLE_DRIVE_ROOT;
+            document.getElementById('form-edit-subdoc').classList.remove('hidden');
+        }
+
+        function cancelEditSubDoc() {
+            const form = document.getElementById('form-edit-subdoc');
+            if (form) form.classList.add('hidden');
+        }
+
+        function handleSaveEditSubDoc(e) {
+            e.preventDefault();
+            if (!isAdminMode) return;
+            const failId = document.getElementById('det-fail-id').value;
+            const docIdx = Number(document.getElementById('edit-subdoc-idx').value);
+            const fail = appState.files.find(f => f.id === failId);
+            if (!fail || !fail.subDokumen[docIdx]) return;
+
+            fail.subDokumen[docIdx].nama = document.getElementById('edit-subdoc-nama').value;
+            fail.subDokumen[docIdx].url = document.getElementById('edit-subdoc-url').value || GOOGLE_DRIVE_ROOT;
+
+            saveData();
+            cancelEditSubDoc();
+            openFailDetail(failId);
+            showToast('Maklumat dokumen berjaya dikemas kini!');
+        }
+
+        function deleteSubDoc(failId, docIdx) {
+            if (!isAdminMode) return;
+            const fail = appState.files.find(f => f.id === failId);
+            if (!fail) return;
+
+            fail.subDokumen.splice(docIdx, 1);
+            if (fail.subDokumen.length > 0) {
+                const lengkapCount = fail.subDokumen.filter(d => d.status === 'Lengkap').length;
+                fail.kelengkapan = Math.round((lengkapCount / fail.subDokumen.length) * 100);
+            } else {
+                fail.kelengkapan = 0;
+            }
+            fail.dokumenBelumLengkap = fail.kelengkapan === 100 ? 'Tiada (Lengkap sepenuhnya)' : 'Sila semak senarai dokumen';
+
+            saveData();
+            openFailDetail(failId);
+            if (activeModule === 'fail') renderFailModule();
+            if (activeModule === 'pemantauan') renderPemantauanModule();
+            if (activeModule === 'dashboard') renderDashboard();
+            showToast('Dokumen berjaya dipadam daripada fail!');
         }
 
         function toggleSubDocStatus(failId, docIdx) {
